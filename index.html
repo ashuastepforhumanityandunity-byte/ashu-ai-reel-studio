@@ -1,0 +1,333 @@
+
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ASHU AI Reel Studio</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#090b10;color:#fff;font-family:Arial,sans-serif}
+header{text-align:center;padding:24px 12px;background:#171b26;border-bottom:1px solid #393f4d}
+h1{color:#e9b44c;margin:0 0 8px}
+main{max-width:1050px;margin:auto;padding:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+.panel{background:#151923;border:1px solid #393f4d;border-radius:15px;padding:17px;min-width:0}
+h2{color:#e9b44c;font-size:18px}
+label{display:block;margin:13px 0 6px}
+input,select,textarea{width:100%;padding:11px;background:#0b0e15;color:#fff;border:1px solid #41495b;border-radius:8px}
+input[type=file]{font-size:12px}
+button{width:100%;padding:12px;margin-top:12px;border:0;border-radius:9px;background:#e9b44c;color:#17120a;font-weight:bold;cursor:pointer}
+button:disabled{opacity:.5;cursor:wait}
+.secondary{background:#30394c;color:#fff}
+.green{background:#58c785}
+video{width:100%;max-height:430px;background:#000;margin-top:12px;border-radius:10px}
+.small{font-size:13px;color:#bac2d0;line-height:1.6}
+#status{white-space:pre-wrap;overflow-wrap:anywhere;color:#8de4ad;font-size:13px;line-height:1.6}
+#download{display:none;color:#f4c45e;font-weight:bold;overflow-wrap:anywhere}
+footer{text-align:center;padding:22px;color:#aaa;font-size:12px}
+</style>
+</head>
+<body>
+<header>
+<h1>🙏 ASHU AI Reel Studio</h1>
+<div>A Step for Humanity and Unity</div>
+<p class="small">Free Charity Video Editor · Hindi Hooks · Vertical Reels</p>
+</header>
+
+<main>
+<section class="panel">
+<h2>1. वीडियो और लोगो</h2>
+<label>अपना वीडियो चुनें</label>
+<input id="videoFile" type="file" accept="video/*">
+<video id="preview" controls playsinline></video>
+
+<label>ASHU का असली लोगो अपलोड करें</label>
+<input id="logoFile" type="file" accept="image/*">
+
+<label>बैकग्राउंड म्यूजिक (वैकल्पिक)</label>
+<input id="musicFile" type="file" accept="audio/*">
+
+<p class="small">केवल वही वीडियो और म्यूजिक इस्तेमाल करें जिनके उपयोग की आपको अनुमति है।</p>
+</section>
+
+<section class="panel">
+<h2>2. हिंदी Hook और सेटिंग</h2>
+<label>Hook चुनें</label>
+<select id="hookSelect">
+<option>आपकी छोटी सी मदद, किसी की बड़ी उम्मीद बन सकती है।</option>
+<option>इंसानियत आज भी जिंदा है ❤️</option>
+<option>मदद छोटी हो सकती है, असर बहुत बड़ा।</option>
+<option>किसी के चेहरे की मुस्कान बनने की कोशिश करें।</option>
+<option>आइए, मिलकर किसी की जिंदगी में उम्मीद जगाएँ।</option>
+<option>जहाँ जरूरत है, वहाँ इंसानियत पहुँचनी चाहिए।</option>
+<option>आज किसी की मदद करने का एक कदम उठाएँ।</option>
+<option value="custom">अपना Hook लिखें</option>
+</select>
+
+<label>वीडियो पर दिखने वाला टेक्स्ट</label>
+<textarea id="hookText" rows="3">आपकी छोटी सी मदद, किसी की बड़ी उम्मीद बन सकती है।</textarea>
+<button id="applyHook" class="secondary">Hook लागू करें</button>
+
+<label>वीडियो कहाँ से शुरू हो (सेकंड)</label>
+<input id="startAt" type="number" min="0" value="0">
+
+<label>वीडियो की अवधि: <span id="durationLabel">15</span> सेकंड</label>
+<input id="duration" type="range" min="5" max="30" value="15">
+
+<label>Watermark</label>
+<input id="watermark" value="ASHU — A Step for Humanity and Unity">
+
+<p class="small">वीडियो 9:16 vertical format में crop होगा। किनारों का कुछ हिस्सा कट सकता है।</p>
+</section>
+
+<section class="panel">
+<h2>3. Reel तैयार करें</h2>
+<button id="loadEngine" class="secondary">1. Video Engine लोड करें</button>
+<button id="exportVideo" class="green" disabled>2. MP4 Reel बनाएँ</button>
+<p id="status">पहले वीडियो चुनें। फिर Video Engine लोड करें।</p>
+<a id="download" download="ASHU-Charity-Reel.mp4">MP4 डाउनलोड करें</a>
+<p class="small">पहले 5–10 सेकंड के वीडियो से टेस्ट करें। बड़ी फाइलों में समय और memory अधिक लग सकती है।</p>
+</section>
+</main>
+
+<footer>ASHU AI Reel Studio · Free prototype</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/umd/ffmpeg.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.2/dist/umd/index.js"></script>
+
+<script>
+const $ = id => document.getElementById(id);
+let ffmpeg = null;
+let previewURL = null;
+let outputURL = null;
+
+function say(message){ $('status').textContent = message; }
+
+$('duration').addEventListener('input',()=>{
+  $('durationLabel').textContent=$('duration').value;
+});
+
+$('hookSelect').addEventListener('change',()=>{
+  if($('hookSelect').value!=='custom'){
+    $('hookText').value=$('hookSelect').value;
+  } else {
+    $('hookText').value='';
+    $('hookText').focus();
+  }
+});
+
+$('applyHook').addEventListener('click',()=>{
+  if($('hookSelect').value!=='custom'){
+    $('hookText').value=$('hookSelect').value;
+  }
+  say('Hook लागू हो गया।');
+});
+
+$('videoFile').addEventListener('change',()=>{
+  const file=$('videoFile').files[0];
+  if(!file)return;
+  if(previewURL)URL.revokeObjectURL(previewURL);
+  previewURL=URL.createObjectURL(file);
+  $('preview').src=previewURL;
+  say('वीडियो चुना गया: '+file.name+
+    '\nआकार: '+(file.size/1048576).toFixed(1)+' MB');
+  $('exportVideo').disabled=!ffmpeg;
+});
+
+async function fetchBlobURL(url,mime){
+  const response=await fetch(url);
+  if(!response.ok)throw new Error('Download failed: HTTP '+response.status+'\n'+url);
+  return URL.createObjectURL(new Blob([await response.arrayBuffer()],{type:mime}));
+}
+
+$('loadEngine').addEventListener('click',async()=>{
+  $('loadEngine').disabled=true;
+  say('Video Engine लोड हो रहा है। इंटरनेट चालू रखें…');
+
+  try{
+    if(!window.FFmpegWASM)throw new Error('FFmpeg script CDN से लोड नहीं हुई।');
+    if(!window.FFmpegUtil)throw new Error('FFmpeg utility script CDN से लोड नहीं हुई।');
+
+    const FFmpeg=window.FFmpegWASM.FFmpeg;
+    const {toBlobURL}=window.FFmpegUtil;
+    ffmpeg=new FFmpeg();
+
+    ffmpeg.on('log',({message})=>{
+      if(message)say('Video Engine: '+message.slice(-180));
+    });
+
+    const packageBase='https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/umd';
+    const coreBase='https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd';
+
+    say('Worker और video engine डाउनलोड हो रहे हैं…');
+
+    // Worker को CDN URL से सीधे चलाने के बजाय Blob URL बनाया जाता है।
+    const classWorkerURL=await fetchBlobURL(
+      packageBase+'/814.ffmpeg.js','text/javascript'
+    );
+    const coreURL=await fetchBlobURL(
+      coreBase+'/ffmpeg-core.js','text/javascript'
+    );
+    const wasmURL=await fetchBlobURL(
+      coreBase+'/ffmpeg-core.wasm','application/wasm'
+    );
+
+    await ffmpeg.load({classWorkerURL,coreURL,wasmURL});
+
+    $('exportVideo').disabled=!$('videoFile').files[0];
+    say('Engine तैयार है। अब MP4 Reel बना सकते हैं।');
+  }catch(error){
+    console.error(error);
+    ffmpeg=null;
+    $('loadEngine').disabled=false;
+    $('exportVideo').disabled=true;
+    say('ENGINE ERROR:\n'+(error.message||String(error))+
+      '\n\nGitHub Pages पर भी अगर Worker error आए, तो यह library/version compatibility issue हो सकता है।');
+  }
+});
+
+function loadImage(file){
+  return new Promise((resolve,reject)=>{
+    const url=URL.createObjectURL(file);
+    const img=new Image();
+    img.onload=()=>{URL.revokeObjectURL(url);resolve(img);};
+    img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error('लोगो पढ़ा नहीं जा सका।'));};
+    img.src=url;
+  });
+}
+
+function wrapText(ctx,text,maxWidth){
+  const lines=[];
+  let line='';
+  for(const word of text.split(/\s+/)){
+    const candidate=line?line+' '+word:word;
+    if(ctx.measureText(candidate).width>maxWidth&&line){
+      lines.push(line);
+      line=word;
+    }else line=candidate;
+  }
+  if(line)lines.push(line);
+  return lines;
+}
+
+async function makeOverlay(){
+  const canvas=document.createElement('canvas');
+  canvas.width=1080;canvas.height=1920;
+  const ctx=canvas.getContext('2d');
+
+  ctx.fillStyle='rgba(0,0,0,0.65)';
+  ctx.fillRect(35,160,1010,500);
+  ctx.fillStyle='#f4c45e';
+  ctx.textAlign='center';
+  ctx.textBaseline='middle';
+  ctx.font='bold 64px sans-serif';
+
+  const lines=wrapText(ctx,$('hookText').value.trim(),900).slice(0,4);
+  const lineHeight=92;
+  const firstY=410-(lines.length-1)*lineHeight/2;
+  lines.forEach((line,i)=>ctx.fillText(line,540,firstY+i*lineHeight,900));
+
+  const logoFile=$('logoFile').files[0];
+  if(logoFile){
+    const img=await loadImage(logoFile);
+    const scale=Math.min(190/img.width,190/img.height,1);
+    const w=img.width*scale,h=img.height*scale;
+    ctx.drawImage(img,850-w/2,55,w,h);
+  }
+
+  const watermark=$('watermark').value.trim();
+  if(watermark){
+    ctx.fillStyle='rgba(0,0,0,0.72)';
+    ctx.fillRect(0,1790,1080,130);
+    ctx.fillStyle='#fff';
+    ctx.font='bold 30px sans-serif';
+    ctx.textAlign='center';
+    ctx.fillText(watermark,540,1855,1020);
+  }
+
+  return await new Promise((resolve,reject)=>{
+    canvas.toBlob(blob=>blob?resolve(blob):reject(new Error('Overlay नहीं बना।')),'image/png');
+  });
+}
+
+$('exportVideo').addEventListener('click',async()=>{
+  const videoFile=$('videoFile').files[0];
+  const musicFile=$('musicFile').files[0];
+
+  if(!ffmpeg||!videoFile){say('पहले वीडियो चुनें और Engine लोड करें।');return;}
+
+  const start=Math.max(0,Number($('startAt').value)||0);
+  const duration=Math.min(30,Math.max(5,Number($('duration').value)||15));
+
+  if($('preview').duration&&start>=$('preview').duration){
+    say('Start time वीडियो की लंबाई से कम रखें।');return;
+  }
+
+  $('exportVideo').disabled=true;
+  $('download').style.display='none';
+
+  try{
+    say('वीडियो प्रोसेस हो रहा है। ब्राउज़र बंद न करें…');
+
+    const ext=(videoFile.name.split('.').pop()||'mp4').toLowerCase().replace(/[^a-z0-9]/g,'');
+    const inputName='input_video.'+ext;
+    await ffmpeg.writeFile(inputName,new Uint8Array(await videoFile.arrayBuffer()));
+
+    const overlay=await makeOverlay();
+    await ffmpeg.writeFile('ashu_overlay.png',new Uint8Array(await overlay.arrayBuffer()));
+
+    const args=[
+      '-y','-ss',String(start),
+      '-i',inputName,
+      '-loop','1','-i','ashu_overlay.png'
+    ];
+
+    if(musicFile){
+      const mext=(musicFile.name.split('.').pop()||'mp3').toLowerCase().replace(/[^a-z0-9]/g,'');
+      const musicName='bg_music.'+mext;
+      await ffmpeg.writeFile(musicName,new Uint8Array(await musicFile.arrayBuffer()));
+
+      args.push(
+        '-stream_loop','-1','-i',musicName,
+        '-filter_complex',
+        '[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920[v];[v][1:v]overlay=0:0:shortest=1[outv]',
+        '-map','[outv]','-map','2:a:0',
+        '-t',String(duration),
+        '-c:v','libx264','-preset','ultrafast','-crf','28',
+        '-pix_fmt','yuv420p','-c:a','aac','-b:a','128k',
+        '-shortest','-movflags','+faststart','output.mp4'
+      );
+    }else{
+      args.push(
+        '-filter_complex',
+        '[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920[v];[v][1:v]overlay=0:0:shortest=1[outv]',
+        '-map','[outv]','-map','0:a?',
+        '-t',String(duration),
+        '-c:v','libx264','-preset','ultrafast','-crf','28',
+        '-pix_fmt','yuv420p','-c:a','aac','-b:a','128k',
+        '-movflags','+faststart','output.mp4'
+      );
+    }
+
+    await ffmpeg.exec(args);
+    const result=await ffmpeg.readFile('output.mp4');
+    const bytes=result instanceof Uint8Array?result:new Uint8Array(result);
+    if(outputURL)URL.revokeObjectURL(outputURL);
+    outputURL=URL.createObjectURL(new Blob([bytes],{type:'video/mp4'}));
+
+    $('download').href=outputURL;
+    $('download').download='ASHU-Charity-Reel.mp4';
+    $('download').textContent='⬇ MP4 डाउनलोड करें ('+(bytes.byteLength/1048576).toFixed(1)+' MB)';
+    $('download').style.display='block';
+    say('Export पूरा हुआ। डाउनलोड करके वीडियो चला कर जाँचें।');
+  }catch(error){
+    console.error(error);
+    say('EXPORT ERROR:\n'+(error.message||String(error))+
+      '\nपहले छोटा वीडियो ट्राई करें।');
+  }finally{
+    $('exportVideo').disabled=!ffmpeg||!$('videoFile').files[0];
+  }
+});
+</script>
+</body>
+</html>
